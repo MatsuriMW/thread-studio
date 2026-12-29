@@ -1,172 +1,72 @@
-# Repository Guidelines
+# AGENTS.md
 
-## Project Overview
-Thread Studio is an Obsidian community plugin for writing posts, threads, X
-Premium long posts, and X Articles from your notes. It is a fork of NoteTweet
-(chhoumann/notetweet_obsidian, MIT), published with the original author's
-consent (chhoumann/notetweet_obsidian#76). Source files and internal names
-(`NoteTweet`, `NoteTweetSettings`) keep NoteTweet's naming so upstream fixes
-stay easy to port; user-facing text, the plugin id (`thread-studio`), and every
-SecretStorage id (`thread-studio-*`) are Thread Studio's own.
+Obsidian community plugin `thread-studio` — fork of NoteTweet (`chhoumann/notetweet_obsidian`, MIT, consent `#76`). Always push to `origin` (`MatsuriMW/thread-studio`), never `upstream`. See `CLAUDE.md` for main-vault status (still uses local `notetweet`) and live X API posting confirmation.
 
-It provides a writing-first composer modal with a Write / Preview switch,
-"post selection", "post file as thread", and "post current block" commands,
-`THREAD START` / `THREAD END` parsing, auto-splitting at the length limit (280,
-or 25,000 for X Premium long posts), image attachments, "post note as X Article"
-(`src/article.ts` converts Markdown to the Articles API's DraftJS content), an
-optional post-tweet tag, delete/undo of just-posted tweets, and an optional
-self-hosted scheduler. API credentials live in Obsidian's built-in encrypted
-Secret Storage, not in `data.json`. Composer motion, animated icons, and UI
-sounds live in `src/fx.ts` and the second half of `styles.css`.
+## Fork & Security Invariants
 
-## Project Structure & Module Organization
-Source lives in `src/`. Plugin registration and command wiring are in
-`src/main.ts`; the X API client is `src/xApi.ts` (with OAuth 1.0a signing in
-`src/oauth1.ts`); tweet parsing/splitting is `src/tweet.ts`; settings and their
-`DEFAULT_SETTINGS` are `src/settings.ts` and `src/settingsTab.ts`; credential
-storage is `src/secrets.ts` (with `src/legacyCrypt.ts` for migrating older
-encrypted vaults); the scheduler client is `src/scheduler.ts`; modal UI is under
-`src/Modals/`; user-facing logging is `src/log.ts`.
+- **Naming**: Keep source filenames and internal names (`NoteTweet`, `NoteTweetSettings`) so upstream fixes port cleanly. User-facing text, plugin id (`thread-studio`), and SecretStorage ids (`thread-studio-*`) belong to Thread Studio.
+- **Credentials**: Store API keys/tokens in Obsidian encrypted SecretStorage (`src/secrets.ts`; legacy migration in `src/legacyCrypt.ts`), never `data.json`.
+- **Logging**: Route user-facing messages through `src/log.ts` (Obsidian `Notice`), not `console.log`.
+- **Platform**: Image upload is desktop-only.
+- **Artifacts**: `main.js` is git-ignored build output; `styles.css` is hand-written and committed.
 
-Tests are co-located with their source (`src/**/*.test.ts`). The drift test for
-the E2E runner config is `tests/e2e-config.test.ts`. The Vitest runtime alias for
-`import ... from "obsidian"` is `tests/obsidian.ts` (a re-export of the shared
-`obsidian-test-kit` stub). The live Obsidian E2E suite is under `tests/e2e/`.
+> Mechanically enforced (not restated here): inline `consistent-type-imports`, `unused-vars` (`^_`), `prefer-const`, and Obsidian rules (`no-static-styles-assignment`, `prefer-window-timers`, `prefer-active-doc`, `detach-leaves`, `no-global-this`, `no-manual-html-headings`, `no-plugin-name-in-command-name`) → `eslint.config.mjs`. Community directory scan (`obsidianmd.configs.recommended`, includes `no-console`) → `eslint.scan.config.mjs` (`lint:obsidian`). `obsidian-e2e.config.mjs` `defaultData` drift → `tests/e2e-config.test.ts`. `verbatimModuleSyntax` → `tsconfig.json`.
 
-Generated artifacts: `main.js` is git-ignored and built into the repo root for
-release packaging, not hand-edited. `styles.css` is a hand-written, committed
-release asset.
+## Module Map
 
-## Tooling & GitHub
-- Use `pnpm` for package management and scripts. Avoid npm/yarn/bun. Node 24 and
-  the pnpm version are pinned in `.mise.toml`.
-- Use the GitHub CLI (`gh`) for issues, PRs, and releases.
-- When resolving a GitHub issue, use `gh issue develop <issue-number>` to
-  create/link the working branch before implementation.
-- Follow Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`,
-  `release(version): ...`) so the shared release pipeline can determine versions.
-  PRs are squash-merged and the PR title becomes the squash commit that drives the
-  released version; the `PR Title` CI check enforces this.
-- GitHub does not allow approving your own PR from the same account; do not block
-  merge waiting for self-approval.
+- `src/main.ts`: plugin registration and command wiring.
+- `src/xApi.ts`, `src/oauth1.ts`: X API client and OAuth 1.0a signing.
+- `src/tweet.ts`: `THREAD START`/`THREAD END` parsing and splitting (280 chars, or 25,000 for X Premium).
+- `src/article.ts`: Markdown → X Articles DraftJS conversion.
+- `src/settings.ts`, `src/settingsTab.ts`: `DEFAULT_SETTINGS` and settings UI.
+- `src/secrets.ts`, `src/legacyCrypt.ts`: SecretStorage and legacy vault migration.
+- `src/scheduler.ts`, `src/Modals/`, `src/log.ts`: optional self-hosted scheduler, composer/modals, notices.
+- `src/fx.ts` + second half of `styles.css`: composer motion, animated icons, UI sounds.
+- Tests: co-located `src/**/*.test.ts` (Vitest, `node` env); `obsidian` aliases to `tests/obsidian.ts` (re-export of `obsidian-test-kit` — extend the shared kit instead of forking local stubs). Live E2E: `tests/e2e/`.
 
-## Build, Test, and Development Commands
-- `pnpm run dev`: watch-mode esbuild build, regenerating `main.js` as you edit.
-- `pnpm run build`: typecheck, then production esbuild bundle (`main.js`).
-- `pnpm run lint`: ESLint over the TypeScript sources.
-- `pnpm run typecheck`: `tsc --noEmit` over `src/`.
-- `pnpm run test`: Vitest unit suite (jsdom-free, `node` environment).
-- `pnpm run test:coverage`: unit suite with V8 coverage.
-- `pnpm run test:e2e`: build, e2e typecheck, then run the live Obsidian E2E suite
-  (`tests/e2e/`).
-- `pnpm run obsidian:e2e -- <command>`: run an `obsidian` CLI command against an
-  isolated, auto-provisioned worktree instance (see below).
+## Tooling & Git Workflow
 
-Before opening a PR, run the CI-equivalent checks locally:
+- **Package manager**: `pnpm` only (no npm/yarn/bun); Node 24 and pnpm pinned in `.mise.toml`.
+- **GitHub**: Use `gh`; link issue work with `gh issue develop <issue-number>`.
+- **Conventional Commits**: `feat:`, `fix:`, `test:`, `docs:`, `chore:`, `release(version):`. PRs are squash-merged and the PR title drives versioning (enforced by CI `PR Title`).
+
+## Commands
 
 ```bash
-pnpm run lint
-pnpm run build
-pnpm run test
-pnpm run typecheck:e2e
+pnpm run dev                # watch-mode esbuild -> main.js
+pnpm run build              # typecheck + production esbuild -> main.js
+pnpm run typecheck          # tsc --noEmit (src/)
+pnpm run typecheck:e2e      # tsc --noEmit -p tsconfig.e2e.json
+pnpm run lint               # eslint . --max-warnings=0
+pnpm run lint:obsidian      # community scan ruleset (eslint.scan.config.mjs)
+pnpm run test               # Vitest unit suite (node env)
+pnpm run test:coverage      # V8 coverage
+pnpm run test:e2e           # build + typecheck:e2e + live Obsidian E2E
 ```
 
-## Coding Style & Naming Conventions
-Tab indentation is used in config; source follows the existing 2-space TypeScript
-style. Use camelCase for variables and functions, PascalCase for classes and
-modal components. Prefer inline type-only imports (ESLint enforces
-`consistent-type-imports`). Route user-facing messages through `src/log.ts`
-(Thread Studio surfaces everything as Obsidian notices, not console logs).
+Local pre-PR gate: `pnpm run lint && pnpm run build && pnpm run test && pnpm run typecheck:e2e`.
 
-## Testing Guidelines
-Vitest runs in the `node` environment and aliases `obsidian` to
-`tests/obsidian.ts`, which re-exports the shared, node-safe `obsidian-test-kit`
-stub; it cannot load real Obsidian modules. If a test needs an Obsidian API the
-kit does not cover, add it to `obsidian-test-kit` rather than forking a local
-stub. Structure production code so Obsidian dependencies sit behind seams; unit
-tests target pure logic (tweet splitting, OAuth signing, secrets migration,
-datetime helpers) and mock `obsidian` where they exercise the X client. Add
-regression coverage for every bug fix, and ensure `pnpm run test` passes before
-pushing.
+## Isolated Obsidian Runtime (`obsidian-e2e`)
 
-When a bug depends on real Obsidian runtime behavior - the composer modal,
-command registration, Secret Storage, image upload, or settings migration -
-reproduce it in Obsidian before changing code and verify it there after the fix.
-Record the exact Obsidian version, platform, vault setup, command or API call
-invoked, console/runtime errors, and plugin state before and after.
-
-## Obsidian Runtime Workflow (isolated worktree instance)
-In a worktree, do **not** race a shared `dev` vault - multiple worktree agents
-would clobber each other on the plugin symlink, `data.json`, and
-`plugin:reload`. Use the shared `obsidian-e2e` instance runner instead. The four
-`provision:e2e-vault` / `start:e2e-obsidian` / `stop:e2e-obsidian` /
-`obsidian:e2e` scripts run on the `obsidian-e2e` bin, configured by
-`obsidian-e2e.config.mjs` at the repo root (plugin id `thread-studio`, the three
-symlinked artifacts `manifest.json` / `main.js` / `styles.css`, and the
-`DEFAULT_SETTINGS`-shaped `data.json` seed). The runner provisions a
-worktree-local vault, starts or reuses a private-`HOME` Obsidian instance bound
-to it, disables Restricted Mode, waits until Thread Studio is live
-(`Boolean(app.plugins.plugins["thread-studio"])`), then runs your command:
+Never race a shared `dev` vault from a worktree. `obsidian-e2e.config.mjs` links `manifest.json`/`main.js`/`styles.css` and seeds `DEFAULT_SETTINGS`-shaped `data.json` into a worktree-local private-`HOME` instance:
 
 ```bash
-pnpm run build                                 # produce root main.js + manifest.json + styles.css first
+pnpm run build
 pnpm run obsidian:e2e -- eval code='app.vault.getName()'
 pnpm run obsidian:e2e -- eval code='Boolean(app.plugins.plugins["thread-studio"])'
 pnpm run obsidian:e2e -- dev:errors
+eval "$(pnpm run --silent start:e2e-obsidian -- --print-env)" && pnpm run test:e2e
+pnpm run stop:e2e-obsidian                # also supports --dry-run / --prune
 ```
 
-- The runner links the worktree's own `main.js` / `manifest.json` / `styles.css`
-  and seeds a clean `DEFAULT_SETTINGS`-shaped `data.json` on first provision.
-- `pnpm run provision:e2e-vault` and `pnpm run start:e2e-obsidian` expose the
-  provision/launch steps individually; both accept `--help`.
-- To point the Vitest `tests/e2e` suite at the isolated instance, export the
-  `OBSIDIAN_E2E_*` names that `--print-env` emits. The harness passes them to
-  `resolveObsidianEnvOptions`, which binds the `obsidian` CLI to the instance's
-  private `HOME` (and, on Linux, `XDG_RUNTIME_DIR`, where the CLI socket lives)
-  without touching your own shell's `HOME`:
-
-  ```bash
-  pnpm run build                                 # provisioning links main.js
-  eval "$(pnpm run --silent start:e2e-obsidian -- --print-env)"
-  pnpm run test:e2e
-  ```
-
-### Stopping an isolated instance (avoid leaks)
-Each started instance is a real Obsidian process tree plus a private profile
-directory. Removing a worktree does **not** stop it. Stop it explicitly:
-
-```bash
-pnpm run stop:e2e-obsidian                # stop THIS worktree's instance + remove its tmp dir
-pnpm run stop:e2e-obsidian -- --dry-run   # show what would be stopped/removed
-pnpm run stop:e2e-obsidian -- --prune     # also reap orphaned instances (worktree gone)
-```
-
-The teardown targets only this worktree's instance; the shared `dev` vault, other
-worktrees, and other plugins' instances are untouched. `start:e2e-obsidian` and
-`obsidian:e2e` also reap any orphaned instance (whose backing worktree no longer
-exists) before launching, so you rarely need `stop` by hand.
+`provision:e2e-vault` and `start:e2e-obsidian` accept `--help`; `start`/`run` automatically reap orphaned instances.
 
 ## Evidence-First Bug Triage
-- Default workflow: reproduce in Obsidian first, then implement the fix, then
-  verify in Obsidian again, then add/adjust unit tests for regression coverage.
-- Do not assume a reported bug still exists; confirm current behavior before
-  changing code. Issues may already be fixed by unrelated changes (NoteTweet was
-  substantially rewritten in July 2026).
-- Prefer real user conditions over synthetic tests (composer modal, selection vs
-  file-thread commands, settings state, credential storage, platform specifics -
-  image upload is desktop only).
 
-## Release & PR Expectations
-Bump `version` in `manifest.json`, `package.json`, and `versions.json`
-together, commit, then push a tag that equals the manifest version (for example
-`1.0.1`). `.github/workflows/release.yml` checks the tag against the manifest,
-runs `pnpm run lint`, `pnpm run lint:obsidian` (the rule set the Obsidian
-community directory scans with), tests, and the build, attests the build, and
-publishes `main.js`, `manifest.json`, and `styles.css` as the release assets.
+- For bugs touching real Obsidian runtime behavior (composer modal, commands, SecretStorage, image upload, settings migration): reproduce in Obsidian first → fix → re-verify in Obsidian (record Obsidian version, platform, vault setup, call, errors, before/after state) → add regression unit tests.
+- Confirm reported bugs still reproduce before editing (NoteTweet was substantially rewritten in July 2026).
 
-Pull requests should include: a concise summary of the user-facing change; linked
-issues when relevant; screenshots or recordings for visible UI changes; the exact
-commands run and whether Obsidian runtime verification was performed; and
-release/migration impact (especially for settings, secret storage, or X API
-changes). Keep changes scoped - do not mix unrelated formatting, dependency
-churn, or generated-artifact changes into a feature or bug-fix commit.
+## Release & PR Checklist
+
+- Bump `version` in `manifest.json`, `package.json`, and `versions.json` together, commit, push matching tag (e.g. `1.0.1`). `.github/workflows/release.yml` checks tag vs manifest, runs `lint`, `lint:obsidian`, `test`, `build`, attests provenance, and publishes `main.js`, `manifest.json`, `styles.css`.
+- PRs include: concise user-facing summary, linked issues, screenshots/recordings for visible UI changes, exact commands + Obsidian runtime verification status, and release/migration impact (settings, SecretStorage, X API).
